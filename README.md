@@ -1,6 +1,6 @@
-# Truflux BlueView 1.0.0 — Project Image Sequence Viewer
+# Truflux BlueView 1.0.2 — Logo-Enabled Full Screen Project Image Sequence Viewer
 
-Truflux BlueView is a mobile-first image sequence viewer. Admin users create **main projects**, create **sub-projects / screen groups** under each main project, upload images under the sub-projects, arrange the image sequence, and generate secure custom URLs that are valid for 48 hours.
+Truflux BlueView is a mobile-first image sequence viewer. Version 1.0.2 updates the sequence viewer to full-screen mode where only `<`, `>`, and `X` controls are visible over the image. Admin users create **main projects**, create **sub-projects / screen groups** under each main project, upload images under the sub-projects, arrange the image sequence, and generate secure custom URLs that are valid for 48 hours.
 
 ## Updated Project Structure
 
@@ -39,8 +39,8 @@ Select Main Project → Select Sub-Project → View Images Sequentially
 - Mobile-first landing page
 - Main project selection buttons
 - Sub-project selection buttons
-- Sequential image display
-- Previous `<`, next `>`, and exit `X` controls
+- Full-screen sequential image display
+- Only `<`, `>`, and `X` controls visible in image sequence mode
 - Mobile swipe navigation
 - Expired/invalid link handling
 - Access logs
@@ -120,8 +120,8 @@ Raksha-Police-Approval
 1. Open the generated `/view/<token>` URL.
 2. Select the main project.
 3. Select the sub-project/screen group.
-4. View images one by one.
-5. Use:
+4. View images one by one in full-screen mode.
+5. Only these controls are shown over the image:
 
 ```text
 < Previous
@@ -143,7 +143,32 @@ Images are stored as local base64 data URLs inside the JSON file for a simple lo
 
 ```text
 Product: Truflux BlueView
-Version: 1.0.0
-Release: Project Image Sequence Viewer
+Version: 1.0.2
+Release: Logo-Enabled Full Screen Project Image Sequence Viewer
 Structure: Main Project → Sub-Project → Image Sequence
 ```
+
+
+## Version 1.0.2 Update
+
+The image sequence viewer has been changed to a full-screen experience. Once a sub-project is opened, the screen shows the image edge-to-edge with only:
+
+```text
+<   Previous image
+>   Next image
+X   Exit viewer
+```
+
+All other viewer controls such as title, caption, footer, project name, and image counter are hidden in image sequence mode.
+
+
+## Version 1.0.2 Update
+
+Settings now includes logo upload. The uploaded logo is stored in the local JSON database as a data URL for this prototype and displayed on:
+
+- Admin login/dashboard branding
+- Mobile main project landing page
+- Mobile sub-project selection page
+- Invalid/expired link page
+
+The actual full-screen image sequence remains intentionally clean and only shows `<`, `>`, and `X`.

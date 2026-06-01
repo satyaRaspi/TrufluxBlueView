@@ -19,12 +19,14 @@ function defaultDb() {
   return {
     settings: {
       productName: 'Truflux BlueView',
-      version: '1.0.0',
+      version: '1.0.2',
       releaseName: 'Project Image Sequence Viewer',
       theme: 'blue',
       primaryColor: '#0B5ED7',
       landingTitle: 'Project Image Viewer',
-      footerText: 'Truflux BlueView 1.0.0'
+      footerText: 'Truflux BlueView 1.0.2',
+      logoDataUrl: '',
+      logoFileName: ''
     },
     users: [{ id: 'admin-1', username: 'admin', password: 'admin123', role: 'admin' }],
     mainProjects: [],
@@ -39,6 +41,10 @@ function defaultDb() {
 function migrateDb(db) {
   const base = defaultDb();
   db.settings = { ...base.settings, ...(db.settings || {}) };
+  db.settings.version = '1.0.2';
+  if (!db.settings.footerText || /1\.0\.[01]/.test(db.settings.footerText)) db.settings.footerText = 'Truflux BlueView 1.0.2';
+  db.settings.logoDataUrl = db.settings.logoDataUrl || '';
+  db.settings.logoFileName = db.settings.logoFileName || '';
   db.users = db.users && db.users.length ? db.users : base.users;
   db.links = db.links || [];
   db.sessions = db.sessions || [];
@@ -195,7 +201,9 @@ async function handleApi(req, res) {
   const method = req.method;
 
   try {
-    if (method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, { ok: true, name: 'Truflux BlueView', version: '1.0.0', structure: 'main-project/sub-project/image-sequence', time: nowIso() });
+    if (method === 'GET' && url.pathname === '/api/health') return sendJson(res, 200, { ok: true, name: 'Truflux BlueView', version: '1.0.2', structure: 'main-project/sub-project/image-sequence', time: nowIso() });
+
+    if (method === 'GET' && url.pathname === '/api/settings') return sendJson(res, 200, { settings: db.settings });
 
     if (method === 'POST' && url.pathname === '/api/login') {
       const body = await getBody(req);
@@ -220,6 +228,21 @@ async function handleApi(req, res) {
       const subProjects = db.subProjects.map(sp => ({ ...sp, mainProject: db.mainProjects.find(mp => mp.id === sp.mainProjectId) || null, images: db.images.filter(i => i.subProjectId === sp.id).sort((a,b)=>Number(a.sequence)-Number(b.sequence)) }));
       const links = db.links.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
       return sendJson(res, 200, { settings: db.settings, mainProjects, subProjects, images: db.images, links, accessLogs: db.accessLogs.slice(-100).reverse() });
+    }
+
+
+    if (method === 'PUT' && url.pathname === '/api/admin/settings') {
+      const session = requireAdmin(req, res, db); if (!session) return;
+      const body = await getBody(req);
+      const allowed = ['productName', 'releaseName', 'landingTitle', 'footerText', 'primaryColor', 'logoDataUrl', 'logoFileName'];
+      allowed.forEach(k => {
+        if (body[k] !== undefined) db.settings[k] = body[k];
+      });
+      db.settings.version = '1.0.2';
+      db.settings.updatedAt = nowIso();
+      db.settings.updatedBy = session.userId;
+      writeDb(db);
+      return sendJson(res, 200, { settings: db.settings });
     }
 
     if (method === 'POST' && url.pathname === '/api/admin/main-projects') {
@@ -331,12 +354,12 @@ async function handleApi(req, res) {
       const link = db.links.find(l => l.token === viewToken);
       const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '';
       const ua = req.headers['user-agent'] || '';
-      if (!link) return sendJson(res, 404, { error: 'Invalid access link.' });
+      if (!link) return sendJson(res, 404, { error: 'Invalid access link.', settings: db.settings });
       const expired = new Date(link.expiresAt).getTime() < Date.now();
       if (expired) link.status = 'expired';
       if (link.status !== 'active') {
         db.accessLogs.push({ id: id('log'), token: viewToken, result: link.status, ip, userAgent: ua, accessedAt: nowIso() }); writeDb(db);
-        return sendJson(res, 403, { error: link.status === 'expired' ? 'This access link has expired.' : 'This access link is not active.', status: link.status, expiresAt: link.expiresAt });
+        return sendJson(res, 403, { error: link.status === 'expired' ? 'This access link has expired.' : 'This access link is not active.', status: link.status, expiresAt: link.expiresAt, settings: db.settings });
       }
       link.accessCount = Number(link.accessCount || 0) + 1; link.lastAccessed = nowIso();
       db.accessLogs.push({ id: id('log'), token: viewToken, result: 'success', ip, userAgent: ua, accessedAt: nowIso() });
@@ -350,6 +373,6 @@ async function handleApi(req, res) {
 
 const server = http.createServer((req, res) => req.url.startsWith('/api/') ? handleApi(req, res) : serveStatic(req, res));
 server.listen(PORT, () => {
-  console.log(`Truflux BlueView 1.0.0 running at http://localhost:${PORT}`);
+  console.log(`Truflux BlueView 1.0.2 running at http://localhost:${PORT}`);
   console.log('Admin login: admin / admin123');
 });

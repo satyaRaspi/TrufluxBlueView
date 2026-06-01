@@ -1,9 +1,10 @@
 const app = document.getElementById('app');
 const STORAGE_KEY = 'blueview_admin_token';
-let state = { token: localStorage.getItem(STORAGE_KEY) || '', tab: 'main', data: null, selectedMainProjectId: '', selectedSubProjectId: '' };
+let state = { token: localStorage.getItem(STORAGE_KEY) || '', tab: 'main', data: null, publicSettings: null, selectedMainProjectId: '', selectedSubProjectId: '' };
 
 const esc = (s='') => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
 const fmt = iso => iso ? new Date(iso).toLocaleString() : '-';
+const appLogoHtml = (settings = {}, sizeClass = '') => settings.logoDataUrl ? `<img class="app-logo ${sizeClass}" src="${settings.logoDataUrl}" alt="${esc(settings.productName || 'Truflux BlueView')} logo" />` : `<div class="logo ${sizeClass}">BV</div>`;
 const daysLeft = iso => Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / (1000*60*60*24)));
 
 const api = async (path, options = {}) => {
@@ -23,19 +24,28 @@ function notify(message, type='success') {
   setTimeout(()=>el.remove(), 2600);
 }
 
+async function loadPublicSettings() {
+  try {
+    const res = await fetch('/api/settings');
+    const data = await res.json();
+    state.publicSettings = data.settings || null;
+  } catch (_) {}
+}
+
 function renderLogin() {
+  const s = state.publicSettings || {};
   app.innerHTML = `
     <main class="login-page">
       <section class="login-card">
-        <div class="logo">BV</div>
-        <h1>Truflux BlueView</h1>
+        ${appLogoHtml(s)}
+        <h1>${esc(s.productName || 'Truflux BlueView')}</h1>
         <p>Admin console for main projects, sub-projects, image sequences, and 48-hour mobile access links.</p>
         <form id="loginForm">
           <div class="field"><label>Username</label><input name="username" value="admin" required /></div>
           <div class="field"><label>Password</label><input name="password" type="password" value="admin123" required /></div>
           <button class="btn" type="submit">Login</button>
         </form>
-        <div class="version">Truflux BlueView 1.0.0</div>
+        <div class="version">${esc(s.footerText || 'Truflux BlueView 1.0.2')}</div>
       </section>
     </main>`;
   document.getElementById('loginForm').onsubmit = async e => {
@@ -66,7 +76,7 @@ function renderDashboard() {
   app.innerHTML = `
     <main class="admin-shell">
       <aside class="sidebar">
-        <div class="brand"><div class="logo small">BV</div><div><strong>Truflux BlueView</strong><span>1.0.0</span></div></div>
+        <div class="brand">${appLogoHtml(state.data.settings, 'small')}<div><strong>${esc(state.data.settings.productName || 'Truflux BlueView')}</strong><span>1.0.2</span></div></div>
         <nav>
           ${navBtn('main','Main Projects')}
           ${navBtn('sub','Sub-Projects')}
@@ -333,7 +343,70 @@ function renderLogs() {
 
 function renderSettings() {
   const s = state.data.settings || {};
-  document.getElementById('content').innerHTML = `<div class="card"><div class="section-title"><h2>Current Settings</h2><span class="pill">Read-only in 1.0.0</span></div><div class="grid two"><div><label>Product Name</label><div class="copybox">${esc(s.productName)}</div></div><div><label>Release</label><div class="copybox">${esc(s.releaseName)}</div></div><div><label>Landing Title</label><div class="copybox">${esc(s.landingTitle)}</div></div><div><label>Footer</label><div class="copybox">${esc(s.footerText)}</div></div></div></div>`;
+  const logoPreview = s.logoDataUrl
+    ? `<img class="settings-logo-preview" src="${s.logoDataUrl}" alt="Logo preview" />`
+    : `<div class="settings-logo-empty">No logo uploaded yet</div>`;
+  document.getElementById('content').innerHTML = `
+    <div class="grid two">
+      <div class="card">
+        <div class="section-title"><h2>Brand & Display Settings</h2><span class="pill">Editable in 1.0.2</span></div>
+        <form id="settingsForm">
+          <div class="field"><label>Product Name</label><input name="productName" value="${esc(s.productName || 'Truflux BlueView')}" /></div>
+          <div class="field"><label>Release Name</label><input name="releaseName" value="${esc(s.releaseName || '')}" /></div>
+          <div class="field"><label>Landing Title</label><input name="landingTitle" value="${esc(s.landingTitle || '')}" /></div>
+          <div class="field"><label>Footer Text</label><input name="footerText" value="${esc(s.footerText || 'Truflux BlueView 1.0.2')}" /></div>
+          <button class="btn" type="submit">Save Display Settings</button>
+        </form>
+      </div>
+      <div class="card">
+        <div class="section-title"><h2>Logo Upload</h2><span class="pill">Shown on all non-viewer pages</span></div>
+        <p class="small muted">Upload a PNG, JPG, JPEG, WebP, or SVG logo. It will appear on the admin console, mobile landing pages, sub-project pages, and invalid/expired link pages. The full-screen image viewer remains clean with only &lt;, &gt;, and X.</p>
+        <div class="settings-logo-box">${logoPreview}</div>
+        <form id="logoForm">
+          <div class="field"><label>Upload Logo</label><input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/svg+xml" /></div>
+          <button class="btn" type="submit">Upload & Save Logo</button>
+          ${s.logoDataUrl ? '<button class="btn light" id="removeLogoBtn" type="button">Remove Logo</button>' : ''}
+        </form>
+      </div>
+    </div>`;
+  document.getElementById('settingsForm').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/settings', { method:'PUT', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
+      notify('Display settings saved.');
+      await loadDashboard();
+    } catch(err){ notify(err.message,'error'); }
+  };
+  document.getElementById('logoForm').onsubmit = async e => {
+    e.preventDefault();
+    const file = new FormData(e.target).get('logo');
+    try {
+      const dataUrl = await readLogoAsDataUrl(file);
+      await api('/api/admin/settings', { method:'PUT', body: JSON.stringify({ logoDataUrl: dataUrl, logoFileName: file.name }) });
+      notify('Logo uploaded and saved.');
+      await loadDashboard();
+    } catch(err){ notify(err.message,'error'); }
+  };
+  const removeBtn = document.getElementById('removeLogoBtn');
+  if (removeBtn) removeBtn.onclick = async () => {
+    try {
+      await api('/api/admin/settings', { method:'PUT', body: JSON.stringify({ logoDataUrl: '', logoFileName: '' }) });
+      notify('Logo removed.');
+      await loadDashboard();
+    } catch(err){ notify(err.message,'error'); }
+  };
 }
 
-if (state.token) loadDashboard(); else renderLogin();
+function readLogoAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return reject(new Error('Select a logo image.'));
+    if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(file.type)) return reject(new Error('Use PNG, JPG, WebP, or SVG logo files.'));
+    if (file.size > 1024 * 1024) return reject(new Error('Please use a logo under 1 MB.'));
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Could not read logo.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+(async () => { await loadPublicSettings(); if (state.token) loadDashboard(); else renderLogin(); })();

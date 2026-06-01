@@ -1,7 +1,7 @@
 {
   "name": "truflux-blueview",
-  "version": "1.0.0",
-  "description": "Truflux BlueView 1.0.0 — Project Image Sequence Viewer",
+  "version": "1.0.2",
+  "description": "Truflux BlueView 1.0.2 — Logo-Enabled Full Screen Project Image Sequence Viewer",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

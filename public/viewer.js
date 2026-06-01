@@ -12,18 +12,43 @@ async function load() {
   try {
     const res = await fetch(`/api/view/${token}`);
     const payload = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(payload.error || 'This link cannot be opened.');
+    if (!res.ok) { data = payload.settings ? { settings: payload.settings } : data; throw new Error(payload.error || 'This link cannot be opened.'); }
     data = payload;
     renderMainLanding();
   } catch (err) { renderError(err.message); }
 }
 
+function logoHtml(settings = {}) {
+  return settings.logoDataUrl
+    ? `<img class="viewer-logo-img" src="${settings.logoDataUrl}" alt="${esc(settings.productName || 'Truflux BlueView')} logo" />`
+    : `<div class="viewer-logo-fallback">BV</div>`;
+}
+
 function headerHtml(title, sub='') {
   const settings = data.settings || {};
   return `<header class="viewer-header">
-    <div><div class="viewer-brand">${esc(settings.productName || 'Truflux BlueView')}</div><div class="expiry">Valid until ${fmt(data.link.expiresAt)}</div></div>
-    <div class="pill" style="background:#fff;color:#073D8E">1.0.0</div>
+    <div class="viewer-brand-wrap">${logoHtml(settings)}<div><div class="viewer-brand">${esc(settings.productName || 'Truflux BlueView')}</div><div class="expiry">Valid until ${fmt(data.link.expiresAt)}</div></div></div>
+    <div class="pill" style="background:#fff;color:#073D8E">1.0.2</div>
   </header>`;
+}
+
+async function enterBrowserFullscreen() {
+  const el = document.documentElement;
+  try {
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      await el.requestFullscreen();
+    }
+  } catch (_) {
+    // Browser may block fullscreen; the app still uses a full-viewport viewer.
+  }
+}
+
+async function exitBrowserFullscreen() {
+  try {
+    if (document.fullscreenElement && document.exitFullscreen) {
+      await document.exitFullscreen();
+    }
+  } catch (_) {}
 }
 
 function renderMainLanding() {
@@ -50,7 +75,7 @@ function renderMainLanding() {
           </div>
         </div>
       </section>
-      <footer class="viewer-footer">${esc(settings.footerText || 'Truflux BlueView 1.0.0')}</footer>
+      <footer class="viewer-footer">${esc(settings.footerText || 'Truflux BlueView 1.0.2')}</footer>
     </main>`;
   document.querySelectorAll('[data-main-project]').forEach(btn => btn.onclick = () => {
     currentMainProject = mainProjects.find(p => p.id === btn.dataset.mainProject);
@@ -77,12 +102,13 @@ function renderSubProjectLanding() {
           </div>
         </div>
       </section>
-      <footer class="viewer-footer">Truflux BlueView 1.0.0</footer>
+      <footer class="viewer-footer">Truflux BlueView 1.0.2</footer>
     </main>`;
   document.getElementById('backToMain').onclick = renderMainLanding;
-  document.querySelectorAll('[data-sub-project]').forEach(btn => btn.onclick = () => {
+  document.querySelectorAll('[data-sub-project]').forEach(btn => btn.onclick = async () => {
     currentSubProject = subProjects.find(p => p.id === btn.dataset.subProject);
     index = 0;
+    await enterBrowserFullscreen();
     renderImage();
   });
 }
@@ -91,28 +117,17 @@ function renderImage() {
   const images = (currentSubProject && currentSubProject.images) || [];
   const img = images[index];
   root.innerHTML = `
-    <main class="image-view">
-      <div class="image-top">
-        <button class="circle-btn" id="backToSubs" title="Back to sub-projects">‹</button>
-        <div style="text-align:center"><strong>${esc(currentSubProject.name)}</strong><div class="small muted" style="color:rgba(255,255,255,.65)">${esc(currentMainProject.name)}</div><div class="small muted" style="color:rgba(255,255,255,.65)">${images.length ? index + 1 : 0} of ${images.length}</div></div>
-        <button class="circle-btn xbtn" id="exitBtn" title="Exit">×</button>
-      </div>
-      <section class="image-stage">
+    <main class="image-view fullscreen-only">
+      <section class="image-stage fullscreen-stage">
         ${images.length ? renderSlide(img) : `<div class="placeholder-slide"><div><h2>No Images</h2><p>This sub-project has no active images configured.</p></div></div>`}
-        ${images.length > 1 ? `<button class="nav-arrow left" id="prevBtn">‹</button><button class="nav-arrow right" id="nextBtn">›</button>` : ''}
+        <button class="viewer-control nav-arrow left" id="prevBtn" aria-label="Previous image">&lt;</button>
+        <button class="viewer-control nav-arrow right" id="nextBtn" aria-label="Next image">&gt;</button>
+        <button class="viewer-control exit-control" id="exitBtn" aria-label="Exit viewer">X</button>
       </section>
-      <div class="image-bottom">
-        <h3>${esc(img ? img.name : 'No image')}</h3>
-        <p>${esc(img ? img.caption || '' : 'Please contact the administrator.')}</p>
-        <span class="counter">${images.length ? `Image ${index + 1} of ${images.length}` : 'Image 0 of 0'}</span>
-      </div>
     </main>`;
-  document.getElementById('backToSubs').onclick = renderSubProjectLanding;
-  document.getElementById('exitBtn').onclick = renderSubProjectLanding;
-  const prev = document.getElementById('prevBtn');
-  const next = document.getElementById('nextBtn');
-  if (prev) prev.onclick = previous;
-  if (next) next.onclick = nextImage;
+  document.getElementById('exitBtn').onclick = async () => { await exitBrowserFullscreen(); renderSubProjectLanding(); };
+  document.getElementById('prevBtn').onclick = previous;
+  document.getElementById('nextBtn').onclick = nextImage;
 }
 
 function renderSlide(img) {
@@ -145,14 +160,14 @@ document.addEventListener('keydown', e => {
   if (!currentSubProject) return;
   if (e.key === 'ArrowLeft') previous();
   if (e.key === 'ArrowRight') nextImage();
-  if (e.key === 'Escape') renderSubProjectLanding();
+  if (e.key === 'Escape') { exitBrowserFullscreen(); renderSubProjectLanding(); }
 });
 
 function renderError(message) {
   root.innerHTML = `
     <main class="error-page">
       <div class="error-card">
-        <div class="logo" style="margin:0 auto 14px">BV</div>
+        ${data && data.settings ? logoHtml(data.settings) : `<div class="viewer-logo-fallback large">BV</div>`}
         <h1>Access Link Not Available</h1>
         <p>${esc(message)}</p>
         <p class="small">Please contact the administrator for a fresh 48-hour link.</p>
