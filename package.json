@@ -1,0 +1,14 @@
+{
+  "name": "truflux-blueview",
+  "version": "1.0.0",
+  "description": "Truflux BlueView 1.0.0 — Project Image Sequence Viewer",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": ["truflux", "blueview", "image-viewer", "mobile"],
+  "author": "Truflux",
+  "license": "PROPRIETARY",
+  "dependencies": {}
+}

@@ -1,0 +1,14 @@
+node_modules/
+.env
+.DS_Store
+Thumbs.db
+*.log
+
+# Local runtime data
+#data/*.json
+#uploads/*
+!uploads/.gitkeep
+
+# OS / editor files
+.vscode/
+.idea/
